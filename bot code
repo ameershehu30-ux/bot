@@ -1,0 +1,81 @@
+import discord
+from discord import app_commands
+from discord.ext import commands
+import random
+from config import TOKEN  # <-- imports token from config.py
+
+# --- CONFIG ---
+MAX_ATTEMPTS = 6
+WORD_LIST = ["python", "discord", "hangman", "roblox", "programming"]
+
+# --- BOT SETUP ---
+intents = discord.Intents.default()
+bot = commands.Bot(command_prefix="!", intents=intents)
+games = {}
+
+@bot.event
+async def on_ready():
+    await bot.tree.sync()
+    print(f"Yo! {bot.user} just woke up and is online 😎")
+
+# --- SLASH COMMANDS ---
+@bot.tree.command(name="ping", description="Check my ping")
+async def ping(interaction: discord.Interaction):
+    await interaction.response.send_message(f"Pong! {round(bot.latency*1000)}ms 🚀")
+
+@bot.tree.command(name="joke", description="Get a random joke")
+async def joke(interaction: discord.Interaction):
+    jokes = [
+        "Why do programmers love dark mode? Less blinding light 😎",
+        "I told my code a joke. It laughed… then crashed 😅",
+        "Debugging is like being a detective in a crime movie 🎬"
+    ]
+    await interaction.response.send_message(random.choice(jokes))
+
+@bot.tree.command(name="hangman", description="Let's play hangman!")
+async def hangman(interaction: discord.Interaction):
+    word = random.choice(WORD_LIST).lower()
+    display = ["_"]*len(word)
+    attempts = MAX_ATTEMPTS
+    games[interaction.user.id] = {"word":word,"display":display,"attempts":attempts,"guessed":[]}
+    await interaction.response.send_message(f"Alrighty! Your word: {' '.join(display)} | Attempts left: {attempts} 🔥")
+
+@bot.tree.command(name="guess", description="Guess a letter")
+@app_commands.describe(letter="Pick a letter")
+async def guess(interaction: discord.Interaction, letter: str):
+    if interaction.user.id not in games:
+        await interaction.response.send_message("Hey! Start a game first with `/hangman` 😜")
+        return
+
+    game = games[interaction.user.id]
+    letter = letter.lower()
+
+    if letter in game["guessed"]:
+        await interaction.response.send_message(f"Yo, you already guessed `{letter}` 😅")
+        return
+
+    game["guessed"].append(letter)
+
+    if letter in game["word"]:
+        for i, c in enumerate(game["word"]):
+            if c == letter:
+                game["display"][i] = letter
+        msg = f"Nice one! {' '.join(game['display'])} 🎉"
+    else:
+        game["attempts"] -= 1
+        msg = f"Uh-oh! `{letter}` ain't in the word 😬 | Attempts left: {game['attempts']}"
+
+    if "_" not in game["display"]:
+        msg += f"\nWoohoo! You got it! The word was `{game['word']}` 🥳"
+        games.pop(interaction.user.id)
+    elif game["attempts"] <= 0:
+        msg += f"\nAhh… you ran out! The word was `{game['word']}` 💀 Better luck next time!"
+        games.pop(interaction.user.id)
+
+    if random.random() < 0.2 and "_" in game.get("display", []):
+        msg += "\nKeep going! You got this 💪"
+
+    await interaction.response.send_message(msg)
+
+# --- RUN BOT ---
+bot.run(TOKEN)
